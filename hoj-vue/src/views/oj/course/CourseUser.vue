@@ -1,43 +1,41 @@
 <template>
   <div class="mx-wrap">
-    <el-row :gutter="20">
-      <el-col :xs="24" :md="6">
-        <el-card :body-style="{ padding: '8px' }">
-          <el-menu :default-active="tab" @select="k => $router.push('/mx-course/user/' + k)">
-            <el-menu-item index="courses">我的课程</el-menu-item>
-            <el-menu-item index="profile">账户信息</el-menu-item>
-            <el-menu-item index="mylive">我的直播</el-menu-item>
-          </el-menu>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :md="18">
-        <el-card>
-          <template v-if="tab === 'courses'">
-            <h2>我的课程</h2>
-            <el-row :gutter="12" class="mx-kpis">
-              <el-col :xs="12" :sm="6" v-for="k in ['全部', '学习中', '已完成', '已过期']" :key="k">
-                <div class="mx-kpi"><b>0</b><br>{{ k }}</div>
-              </el-col>
-            </el-row>
-            <el-empty description="暂无课程">
-              <el-button type="primary" @click="$router.push('/mx-course')">去选课</el-button>
-            </el-empty>
-          </template>
-          <template v-else-if="tab === 'profile'">
-            <h2>账户信息</h2>
-            <div class="mx-kpi" style="text-align:left">余额:0 <el-button size="mini" type="primary" style="float:right">充值</el-button></div>
-          </template>
-          <el-empty v-else description="暂无直播" />
+    <h2>我的课程</h2>
+    <el-row :gutter="12" class="mx-kpis">
+      <el-col :xs="12" :sm="6"><div class="mx-kpi"><b>{{ list.length }}</b><br>全部</div></el-col>
+      <el-col :xs="12" :sm="6"><div class="mx-kpi"><b>{{ count(x => x.doneLessons > 0 && x.doneLessons < x.totalLessons) }}</b><br>学习中</div></el-col>
+      <el-col :xs="12" :sm="6"><div class="mx-kpi"><b>{{ count(x => x.totalLessons > 0 && x.doneLessons >= x.totalLessons) }}</b><br>已完成</div></el-col>
+      <el-col :xs="12" :sm="6"><div class="mx-kpi"><b>{{ count(x => x.doneLessons === 0) }}</b><br>未开始</div></el-col>
+    </el-row>
+    <el-row :gutter="20" v-loading="loading">
+      <el-col :xs="24" :sm="12" :md="8" v-for="c in list" :key="c.id">
+        <el-card class="mx-card" shadow="hover" @click.native="$router.push('/mx-course/' + c.id)">
+          <h3>{{ c.title }}</h3>
+          <p class="mx-muted">{{ c.doneLessons }} / {{ c.totalLessons }} 课时 ·
+            {{ c.expireTime ? '有效期至 ' + c.expireTime : '永久有效' }}</p>
+          <el-progress :percentage="pct(c)" />
         </el-card>
       </el-col>
     </el-row>
+    <el-empty v-if="!loading && !list.length" description="暂无课程">
+      <el-button type="primary" @click="$router.push('/mx-course')">去选课</el-button>
+    </el-empty>
   </div>
 </template>
 
 <script>
+import api from '@/common/api'
 export default {
   name: 'MxCourseUser',
-  computed: { tab() { return this.$route.params.tab || 'courses' } }
+  data() { return { list: [], loading: false } },
+  mounted() {
+    this.loading = true
+    api.getMyCourses().then(res => { this.list = res.data.data || []; this.loading = false }, () => { this.loading = false })
+  },
+  methods: {
+    count(fn) { return this.list.filter(fn).length },
+    pct(c) { return c.totalLessons ? Math.round(c.doneLessons * 100 / c.totalLessons) : 0 }
+  }
 }
 </script>
 
@@ -46,4 +44,6 @@ export default {
 .mx-kpis { margin: 16px 0; }
 .mx-kpi { padding: 14px; border-radius: 12px; background: #f8fafc; text-align: center; margin-bottom: 8px; }
 .mx-kpi b { font-size: 22px; }
+.mx-card { cursor: pointer; margin-bottom: 16px; }
+.mx-muted { color: #6b7280; font-size: 14px; }
 </style>
