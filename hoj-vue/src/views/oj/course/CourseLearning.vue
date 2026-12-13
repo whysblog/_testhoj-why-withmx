@@ -16,7 +16,7 @@
       </el-col>
       <el-col :xs="24" :md="14">
         <template v-if="lesson">
-          <video v-if="lesson.videoUrl" class="mx-video" :src="lesson.videoUrl" controls @ended="finish"></video>
+          <video v-if="videoSrc" class="mx-video" :src="videoSrc" controls preload="metadata" @ended="finish"></video>
           <div v-else class="mx-video mx-novideo">本课时暂无视频</div>
           <div class="mx-bar">
             <h3>{{ lesson.title }}</h3>
@@ -28,8 +28,25 @@
             </el-tab-pane>
             <el-tab-pane label="学习资源" name="b">
               <div v-if="!resources.length" class="mx-muted">暂无学习资源</div>
-              <div v-for="(r, i) in resources" :key="i" class="mx-res">
-                <a :href="r.url" target="_blank" rel="noopener">{{ r.name || r.url }}</a>
+              <div v-for="(r, i) in resources" :key="i" class="mx-res-card">
+                <div class="mx-res-head">
+                  <div class="mx-res-info">
+                    <img v-if="isPdf(r)" :src="pdfLogo" class="mx-pdf-icon" />
+                    <i v-else class="el-icon-document mx-doc-icon"></i>
+                    <span class="mx-res-name">{{ r.name || r.url }}</span>
+                  </div>
+                  <div class="mx-res-actions">
+                    <el-button v-if="isPdf(r) && isSameOrigin(r.url)" size="mini" type="primary" plain
+                      @click="togglePdf(i)">{{ previewIdx === i ? '收起预览' : '在线预览' }}</el-button>
+                    <a :href="r.url" target="_blank" rel="noopener" class="mx-dl-link">下载 / 打开</a>
+                  </div>
+                </div>
+                <div v-if="isPdf(r) && isSameOrigin(r.url) && previewIdx === i" class="mx-pdf-box">
+                  <object :data="r.url" type="application/pdf" width="100%" height="720px">
+                    <embed :src="r.url" type="application/pdf" width="100%" height="720px" />
+                    <p class="mx-muted">当前浏览器不支持内嵌 PDF，请<a :href="r.url" target="_blank">点击下载查看</a>。</p>
+                  </object>
+                </div>
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -58,12 +75,22 @@ import api from '@/common/api'
 export default {
   name: 'MxCourseLearning',
   data() {
-    return { course: null, lesson: null, problems: [], tab: 'a', loading: false, showChapters: false, isMobile: window.innerWidth < 768 }
+    return {
+      course: null, lesson: null, problems: [], tab: 'a', loading: false,
+      showChapters: false, isMobile: window.innerWidth < 768,
+      pdfLogo: require('@/assets/pdf-logo.svg'), previewIdx: null
+    }
   },
   computed: {
     cid() { return Number(this.$route.params.id) },
     lid() { return Number(this.$route.params.lessonId) },
     tid() { return this.lesson && this.lesson.tid },
+    videoSrc() {
+      const u = this.lesson && this.lesson.videoUrl
+      if (!u) return ''
+      const m = u.match(/^\/api\/public\/file\/([^/?#]+\.(mp4|webm|mov|m4v))$/i)
+      return m ? '/api/course/video/' + m[1] : u
+    },
     resources() {
       try { return JSON.parse((this.lesson && this.lesson.resources) || '[]') } catch (e) { return [] }
     }
@@ -81,13 +108,22 @@ export default {
     },
     loadLesson() {
       this.loading = true
-      this.lesson = null; this.problems = []
+      this.lesson = null; this.problems = []; this.previewIdx = null
       api.getCourseLesson(this.lid).then(res => {
         this.lesson = res.data.data
         this.loading = false
+        const idx = this.resources.findIndex(r => this.isPdf(r) && this.isSameOrigin(r.url))
+        if (idx >= 0) this.previewIdx = idx
         return api.getCourseLessonProblems(this.lid)
       }).then(res => { this.problems = res.data.data || [] }).catch(() => { this.loading = false })
     },
+    isPdf(r) {
+      return r && (/\.pdf(\?.*)?$/i.test(r.url || '') || /\.pdf$/i.test(r.name || ''))
+    },
+    isSameOrigin(url) {
+      try { return new URL(url, window.location.origin).origin === window.location.origin } catch (e) { return false }
+    },
+    togglePdf(i) { this.previewIdx = this.previewIdx === i ? null : i },
     go(l) {
       if (l.locked) return this.$message.warning('请先获得课程学习权限')
       this.$router.push(`/mx-course/${this.cid}/learning/${l.id}`)
@@ -117,7 +153,15 @@ export default {
 .mx-muted { color: #6b7280; font-size: 14px; }
 .mx-lesson { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
 .mx-lesson.active { background: #e6f1fb; }
-.mx-res { padding: 6px 0; }
+.mx-res-card { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; background: #fff; }
+.mx-res-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.mx-res-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mx-pdf-icon { width: 24px; height: 24px; flex-shrink: 0; }
+.mx-doc-icon { font-size: 20px; color: #409eff; }
+.mx-res-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-res-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.mx-dl-link { color: #409eff; font-size: 13px; }
+.mx-pdf-box { margin-top: 10px; border-top: 1px solid #f1f5f9; padding-top: 10px; }
 .mx-pl-head { display: flex; justify-content: space-between; align-items: center; }
 .mx-empty { text-align: center; color: #9ca3af; padding: 20px 0; }
 .mx-prob { display: block; padding: 10px; margin-top: 10px; border: 1px solid #e5e7eb; border-radius: 10px; cursor: pointer; background: #fff; }

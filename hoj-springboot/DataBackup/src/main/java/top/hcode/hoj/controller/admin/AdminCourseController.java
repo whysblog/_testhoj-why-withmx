@@ -97,7 +97,8 @@ public class AdminCourseController {
             String name = UUID.randomUUID().toString().replace("-", "") + "." + ext;
             file.transferTo(new java.io.File(dir, name));
             Map<String, String> res = new HashMap<>();
-            res.put("url", top.hcode.hoj.utils.Constants.File.FILE_API.getPath() + name);
+            String prefix = "video".equals(kind) ? "/api/course/video/" : top.hcode.hoj.utils.Constants.File.FILE_API.getPath();
+            res.put("url", prefix + name);
             res.put("name", orig);
             res.put("size", String.valueOf(file.getSize()));
             return CommonResult.successResponse(res);
