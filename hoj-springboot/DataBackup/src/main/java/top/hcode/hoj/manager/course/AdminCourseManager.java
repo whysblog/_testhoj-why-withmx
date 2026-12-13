@@ -7,7 +7,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import top.hcode.hoj.common.exception.StatusFailException;
 import top.hcode.hoj.dao.course.*;
+import top.hcode.hoj.dao.training.TrainingEntityService;
 import top.hcode.hoj.dao.user.UserInfoEntityService;
+import top.hcode.hoj.pojo.entity.training.Training;
 import top.hcode.hoj.pojo.entity.course.*;
 import top.hcode.hoj.pojo.entity.user.UserInfo;
 import top.hcode.hoj.shiro.AccountProfile;
@@ -25,6 +27,32 @@ public class AdminCourseManager {
     @Resource private UserCourseEntityService userCourseService;
     @Resource private CourseLessonProgressEntityService progressService;
     @Resource private UserInfoEntityService userInfoEntityService;
+    @Resource private TrainingEntityService trainingEntityService;
+
+    /**
+     * 为课时新建一个题单。创建为 Private(随机密码) 题单:不会向普通用户开放自助注册,
+     * 只能通过课程权限访问;题目仍在原有"题单管理 → 题目列表"里维护。
+     */
+    public Training createTraining(String title, String description) throws StatusFailException {
+        if (title == null || title.trim().isEmpty()) throw new StatusFailException("题单标题不能为空");
+        AccountProfile op = (AccountProfile) SecurityUtils.getSubject().getPrincipal();
+        Training t = new Training().setTitle(title.trim()).setDescription(description)
+                .setAuthor(op.getUsername()).setAuth("Private")
+                .setPrivatePwd(UUID.randomUUID().toString().replace("-", "").substring(0, 12))
+                .setStatus(true).setRank(0).setIsGroup(false);
+        if (!trainingEntityService.save(t)) throw new StatusFailException("新建题单失败");
+        return t;
+    }
+
+    /** 供课时选择已有题单(仅返回非团队题单) */
+    public List<Training> listTrainings(String keyword) {
+        QueryWrapper<Training> qw = new QueryWrapper<Training>().eq("is_group", false)
+                .like(keyword != null && !keyword.isEmpty(), "title", keyword)
+                .orderByDesc("id").last("limit 50");
+        List<Training> list = trainingEntityService.list(qw);
+        list.forEach(x -> x.setPrivatePwd(null));
+        return list;
+    }
 
     public List<Course> list() {
         return courseService.list(new QueryWrapper<Course>().orderByAsc("`rank`").orderByDesc("id"));
